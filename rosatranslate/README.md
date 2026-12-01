@@ -1,4 +1,4 @@
-# Hover Translate
+# RosaTranslate
 
 Chrome (Manifest V3) extension: hover over a word to see its translation in a tooltip.
 Select a phrase and hover over the selection to translate the whole phrase.
