@@ -22,20 +22,21 @@ fx = json.load(open(fx_path, encoding="utf-8"))
 B, E = r"(?<![\wçğıöşüÇĞİÖŞÜ])", r"(?![\wçğıöşüÇĞİÖŞÜ])"
 
 for a, b in fx.get("headings", {}).items():
-    s = re.sub(r"^(#{1,6} )" + re.escape(a) + r"$", lambda m: m.group(1) + b, s, flags=re.M)
+    s = re.sub(r"^(#{1,6} )" + re.escape(a) + r"$", lambda m, b=b: m.group(1) + b, s, flags=re.M)
 for h in fx.get("unheading", []):
-    s = re.sub(r"^#{1,6} " + re.escape(h) + r"\n\n", h + " ", s, flags=re.M)
+    s = re.sub(r"^#{1,6} " + re.escape(h) + r"\n\n", lambda m, h=h: h + " ", s, flags=re.M)
 for a, b in fx.get("phrases", []):
     s = s.replace(a, b)
 for a, b in fx.get("words", {}).items():
-    s = re.sub(B + re.escape(a) + E, b, s)
+    # A function replacement: a backslash in the fix must stay a backslash, not a group reference.
+    s = re.sub(B + re.escape(a) + E, lambda m, b=b: b, s)
 
 # generic, low-risk rules
 L = "a-zçğıöşü"
 s = re.sub(rf"(?<=[{L}])m1(?=[{L}])", "rm", s)
 s = re.sub(rf"(?<=[{L}])~(?=y[oı])", "i", s)                    # gel~yor -> geliyor (check ı/i by hand)
 s = re.sub(rf"(?<=[{L}])_(?=[{L}])", "", s)                      # taşı_yorum -> taşıyorum
-s = re.sub(rf"(?<=[{L}])(yornm|yonım|yonım|yorn\.m)\b", "yorum", s)
+s = re.sub(rf"(?<=[{L}])(yornm|yonım|yorn\.m)\b", "yorum", s)
 s = re.sub(r"\b[lI1]O(?='|\b)", "10", s)
 s = s.replace("�", "")
 open(md_path, "w", encoding="utf-8").write(s)

@@ -20,6 +20,7 @@ import collections
 import difflib
 import re
 import subprocess
+import sys
 
 ap = argparse.ArgumentParser()
 ap.add_argument("pdf")
@@ -28,9 +29,13 @@ ap.add_argument("--start-page", type=int, default=1)
 ap.add_argument("--end-page", type=int, default=0)
 args = ap.parse_args()
 
-raw = subprocess.run(["pdftotext", "-layout", args.pdf, "-"], capture_output=True, text=True).stdout
-pages = raw.split("\f")
-end = args.end_page or len(pages)
+res = subprocess.run(["pdftotext", "-layout", args.pdf, "-"], capture_output=True, text=True)
+if res.returncode != 0:
+    sys.exit(f"pdftotext failed: {res.stderr.strip()}")
+pages = res.stdout.split("\f")
+if pages and not pages[-1].strip():
+    pages.pop()  # pdftotext ends every page with a form feed
+end = min(args.end_page or len(pages), len(pages))
 
 CHAPTER_RE = re.compile(r"^\s*(B[öÖoO]L[üÜuU]M|Bölüm|Chapter|CHAPTER)\s*\S{0,12}\s*$")
 PART_RE = re.compile(r"^\s*(K[ıI]S[ıI]M|Kısım|Part|PART)\s*\S{0,12}\s*$")
@@ -98,6 +103,11 @@ def flush():
     para.clear()
 
 
+def last_block():
+    """Last finished block in md, ignoring blank lines and page markers."""
+    return next((b for b in reversed(md) if b and not b.startswith("<!--")), "")
+
+
 def is_sub(s, indent, base, nxt):
     return (len(s) < 55 and indent - base < 2 and not s.endswith(END_PUNCT + (",", "-", SOFT))
             and s[:1].isupper() and len(s.split()) <= 8 and (not para or para[-1].strip().endswith(END_PUNCT))
@@ -143,7 +153,7 @@ for pno in range(args.start_page, end + 1):
         while k + 1 < len(lines) and lines[k + 1].strip():
             k += 1
             title.append(lines[k].strip())
-        label = re.sub(r"(\D)(\d)", r"\1 \2", clean(lines[nz[0]]))
+        label = re.sub(r"([^\d\s])(\d)", r"\1 \2", clean(lines[nz[0]]))  # "Bölüm3" -> "Bölüm 3"
         md += [f"## {label}: {clean(' '.join(title))}", ""]
         rest, epi, j = lines[k + 1:], [], 0
         while j < len(rest):
@@ -161,7 +171,7 @@ for pno in range(args.start_page, end + 1):
     if not text:
         continue
     base = min(len(l) - len(l.lstrip()) for l in text)
-    blank, skip = 0, -1
+    blank, skip, seen_text = 0, -1, False
     for i, l in enumerate(lines):
         if i <= skip:
             continue
@@ -169,10 +179,13 @@ for pno in range(args.start_page, end + 1):
             blank += 1
             continue
         indent, s = len(l) - len(l.lstrip()), l.strip()
-        if blank >= 3 and md and not md[-2].startswith(("#", "* * *")):
+        # Only a gap between two lines of the same page is a scene break; blank lines above the
+        # first line are the top margin (or a running header that was just removed).
+        if blank >= 3 and seen_text:
             flush()
-            md += ["* * *", ""]
-        blank = 0
+            if not last_block().startswith(("#", "* * *")):
+                md += ["* * *", ""]
+        blank, seen_text = 0, True
         rest_nz = [x for x in range(i + 1, len(lines)) if lines[x].strip()]
         nxt = lines[rest_nz[0]] if rest_nz else ""
         # two-line subheading
