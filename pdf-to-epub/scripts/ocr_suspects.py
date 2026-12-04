@@ -58,8 +58,18 @@ def edits(w, table):
 
 
 def context(w):
-    m = re.search(r".{0,40}" + B + re.escape(w) + E + r".{0,30}", text)
-    return m.group(0).replace("\t", " ") if m else ""
+    """First whole-word use of w with up to 40 / 30 characters around it, within its line.
+
+    Finds the word first and slices around it: a pattern that starts with .{0,40} makes the
+    regex engine backtrack at every position of the book, which took seconds per word."""
+    m = re.search(B + re.escape(w) + E, text)
+    if not m:
+        return ""
+    line_start = text.rfind("\n", 0, m.start()) + 1
+    line_end = text.find("\n", m.end())
+    if line_end < 0:
+        line_end = len(text)
+    return text[max(line_start, m.start() - 40):min(line_end, m.end() + 30)].replace("\t", " ")
 
 
 rows = []
